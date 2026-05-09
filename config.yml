@@ -1,0 +1,10 @@
+server:
+  applicationConnectors:
+    - type: http
+      port: 8080
+  maxThreads: 1024              # "big pipe" — Jetty request pool
+  minThreads: 8
+
+processorCallback:
+  threadPoolSize: 50            # ANTI-PATTERN: 20:1 mismatch with maxThreads
+  timeoutMs: 15000              # NOTE: read but not enforced on future.get()
