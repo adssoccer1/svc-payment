@@ -1,0 +1,12 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/payments
+    username: payments
+    password: payments
+    hikari:
+      # Planted anti-pattern: small pool, no connectionTimeout override,
+      # no leakDetectionThreshold. Reflects the misconfig in PaymentService.
+      maximum-pool-size: 10
+
+server:
+  port: 8081
