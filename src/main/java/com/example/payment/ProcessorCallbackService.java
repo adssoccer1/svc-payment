@@ -16,11 +16,6 @@ public class ProcessorCallbackService {
         this.executor = Executors.newFixedThreadPool(threadPoolSize);
     }
 
-    /**
-     * Runs authorization on the callback executor. Callers should compose
-     * asynchronously (e.g. {@link CompletableFuture#thenAccept}) so request
-     * threads are not blocked waiting for this pool.
-     */
     public CompletableFuture<String> authorizeAsync(String customerId, long amountCents) {
         return CompletableFuture.supplyAsync(() -> {
             // Stub: synchronous outbound HTTP call to a customer-supplied
