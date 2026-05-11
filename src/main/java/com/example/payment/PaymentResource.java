@@ -3,48 +3,47 @@ package com.example.payment;
 import javax.ws.rs.POST;
 import javax.ws.rs.Path;
 import javax.ws.rs.Produces;
+import javax.ws.rs.container.AsyncResponse;
+import javax.ws.rs.container.Suspended;
 import javax.ws.rs.core.MediaType;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.Future;
+import javax.ws.rs.WebApplicationException;
+
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeUnit;
 
 @Path("/payments")
 @Produces(MediaType.APPLICATION_JSON)
 public class PaymentResource {
 
     private final ProcessorCallbackService callbackService;
+    private final long callbackTimeoutMs;
 
-    public PaymentResource(ProcessorCallbackService callbackService) {
+    public PaymentResource(ProcessorCallbackService callbackService, long callbackTimeoutMs) {
         this.callbackService = callbackService;
+        this.callbackTimeoutMs = callbackTimeoutMs;
     }
 
     @POST
     @Path("/charge")
-    public PaymentResult charge(ChargeRequest req) {
-        // The current execution thread is a Jetty request worker drawn from
-        // the 1024-thread "big pipe" pool (server.maxThreads in config.yml).
-
-        // ANTI-PATTERN: synchronous handoff to the 50-thread "small pipe"
-        // callback executor. The Jetty thread submits work and then blocks
-        // on `future.get()` waiting for a callback worker to finish the
-        // outbound HTTP call to the customer's processor.
-        Future<String> authFuture =
-                callbackService.authorizeAsync(req.customerId, req.amountCents);
-
-        try {
-            // ANTI-PATTERN: future.get() with NO timeout. The Jetty thread
-            // will wait indefinitely. When the callback pool saturates from
-            // a slow customer processor, Jetty threads pile up here in
-            // WAITING state, eventually consuming the entire 1024-thread
-            // pool and starving health checks. Hosts go unhealthy and the
-            // outage cascades fleet-wide.
-            String authToken = authFuture.get();
-            return new PaymentResult(req.customerId, req.amountCents, authToken);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new RuntimeException(e);
-        } catch (ExecutionException e) {
-            throw new RuntimeException(e);
-        }
+    public void charge(@Suspended AsyncResponse asyncResponse, ChargeRequest req) {
+        // Async handoff: the Jetty request thread returns immediately; completion runs on the
+        // callback executor (or timeout handling) without holding a request worker in WAITING.
+        callbackService
+                .authorizeAsync(req.customerId, req.amountCents)
+                .orTimeout(callbackTimeoutMs, TimeUnit.MILLISECONDS)
+                .thenAccept(
+                        authToken ->
+                                asyncResponse.resume(
+                                        new PaymentResult(req.customerId, req.amountCents, authToken)))
+                .exceptionally(
+                        ex -> {
+                            Throwable cause =
+                                    ex instanceof CompletionException && ex.getCause() != null
+                                            ? ex.getCause()
+                                            : ex;
+                            asyncResponse.resume(new WebApplicationException(cause));
+                            return null;
+                        });
     }
 
     public static class ChargeRequest {

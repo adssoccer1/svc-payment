@@ -2,9 +2,9 @@ server:
   applicationConnectors:
     - type: http
       port: 8080
-  maxThreads: 1024              # "big pipe" — Jetty request pool
+  maxThreads: 1024              # Jetty request pool
   minThreads: 8
 
 processorCallback:
-  threadPoolSize: 50            # ANTI-PATTERN: 20:1 mismatch with maxThreads
-  timeoutMs: 15000              # NOTE: read but not enforced on future.get()
+  threadPoolSize: 1024          # sized with Jetty pool; async resume avoids bridging via blocking future.get()
+  timeoutMs: 15000              # enforced on authorizeAsync via CompletableFuture.orTimeout
