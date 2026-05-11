@@ -13,10 +13,10 @@ public class PaymentConfiguration extends Configuration {
     private int jettyThreadPoolSize = 1024;
 
     // ANTI-PATTERN: "small pipe" — outbound processor callback executor.
-    // 20:1 mismatch with the Jetty pool above. Combined with the
-    // synchronous future.get() in PaymentResource.charge() (no timeout),
-    // this is the exact thread-pool-exhaustion shape from PIR
-    // 2024-03-17-thread-pool-exhaustion.
+    // 20:1 mismatch with the Jetty pool above. Combined with synchronous
+    // future.get() in PaymentResource.charge(), slow callbacks can still
+    // exhaust the callback pool even when Jetty uses a bounded wait
+    // (processorCallback.timeoutMs).
     @JsonProperty("processorCallback")
     private ProcessorCallbackConfig processorCallback = new ProcessorCallbackConfig();
 
@@ -31,8 +31,7 @@ public class PaymentConfiguration extends Configuration {
     public static class ProcessorCallbackConfig {
         @JsonProperty
         public int threadPoolSize = 50;
-        // NOTE: read but never enforced as a per-call timeout — see
-        // PaymentResource.charge() and ProcessorCallbackService.authorizeAsync().
+        /** Connect/read timeout for outbound processor HTTP and Jetty wait on {@code future.get()}. */
         @JsonProperty
         public long timeoutMs = 15000;
     }

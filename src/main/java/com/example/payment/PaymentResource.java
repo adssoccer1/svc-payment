@@ -6,6 +6,8 @@ import javax.ws.rs.Produces;
 import javax.ws.rs.core.MediaType;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 @Path("/payments")
 @Produces(MediaType.APPLICATION_JSON)
@@ -31,17 +33,17 @@ public class PaymentResource {
                 callbackService.authorizeAsync(req.customerId, req.amountCents);
 
         try {
-            // ANTI-PATTERN: future.get() with NO timeout. The Jetty thread
-            // will wait indefinitely. When the callback pool saturates from
-            // a slow customer processor, Jetty threads pile up here in
-            // WAITING state, eventually consuming the entire 1024-thread
-            // pool and starving health checks. Hosts go unhealthy and the
-            // outage cascades fleet-wide.
-            String authToken = authFuture.get();
+            // Bounded wait: Jetty thread releases after callbackTimeoutMs even if
+            // the callback pool is slow or stuck (see processorCallback.timeoutMs).
+            String authToken = authFuture.get(
+                    callbackService.getCallbackTimeoutMs(),
+                    TimeUnit.MILLISECONDS);
             return new PaymentResult(req.customerId, req.amountCents, authToken);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new RuntimeException(e);
+        } catch (TimeoutException e) {
+            throw new RuntimeException("authorize timed out", e);
         } catch (ExecutionException e) {
             throw new RuntimeException(e);
         }

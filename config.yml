@@ -7,4 +7,4 @@ server:
 
 processorCallback:
   threadPoolSize: 50            # ANTI-PATTERN: 20:1 mismatch with maxThreads
-  timeoutMs: 15000              # NOTE: read but not enforced on future.get()
+  timeoutMs: 15000              # Outbound HTTP + PaymentResource future.get() wait
